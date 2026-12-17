@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบจัดการราคาสินค้า</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="locked">
+
+<div class="auth-screen">
+  <div class="auth-card">
+    <div class="brand"><span class="brand-mark">฿</span><span>PriceBook</span></div>
+    <h1>ระบบจัดการราคาสินค้า</h1>
+    <p id="authMessage" role="status">กำลังเชื่อมต่อ... หากค้างอยู่นาน ให้ตรวจสอบอินเทอร์เน็ตและค่าใน firebase-config.js</p>
+    <form id="loginForm" novalidate hidden>
+      <label>อีเมล<input type="email" name="email" autocomplete="username"></label>
+      <label>รหัสผ่าน<input type="password" name="password" autocomplete="current-password"></label>
+      <button type="submit" class="btn primary">เข้าสู่ระบบ</button>
+      <button type="button" class="btn" id="forgotBtn">ลืมรหัสผ่าน</button>
+    </form>
+    <div id="deniedBox" hidden>
+      <p>ส่งรหัสผู้ใช้ (UID) นี้ให้ผู้ดูแลระบบ เพื่อเพิ่มในคอลเลกชัน members แล้วรีเฟรชหน้า</p>
+      <code id="deniedUid"></code>
+      <button type="button" class="btn logout-btn">ออกจากระบบ</button>
+    </div>
+    <button type="button" class="btn" id="retryBtn" hidden>ลองใหม่</button>
+  </div>
+</div>
+<div class="saving-bar" role="status">⏳ กำลังบันทึก...</div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><span class="brand-mark">฿</span><span>PriceBook</span></div>
+  <nav aria-label="เมนูหลัก">
+    <a href="#dashboard" data-page="dashboard"><span>📊</span>Dashboard</a>
+    <a href="#products" data-page="products"><span>📦</span>จัดการสินค้า</a>
+    <a href="#record" data-page="record"><span>📝</span>บันทึกราคาสินค้า</a>
+    <a href="#history" data-page="history"><span>📈</span>ประวัติราคาสินค้า</a>
+    <a href="#compare" data-page="compare"><span>⚖️</span>เปรียบเทียบราคา</a>
+    <a href="#reports" data-page="reports"><span>📄</span>รายงาน</a>
+    <a href="#settings" data-page="settings"><span>⚙️</span>ตั้งค่าระบบ</a>
+  </nav>
+</aside>
+<div class="backdrop" id="backdrop"></div>
+
+<div class="layout">
+  <header class="navbar">
+    <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="เปิดเมนู">☰</button>
+    <div class="nav-title" id="systemName">ระบบจัดการราคาสินค้า</div>
+    <div class="user">
+      <div class="user-text"><strong id="userName"></strong><small id="userRole"></small></div>
+      <div class="avatar" id="avatar" aria-hidden="true"></div>
+      <button type="button" class="btn small logout-btn">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== Dashboard ===== -->
+    <section class="page" id="page-dashboard">
+      <div class="page-head">
+        <h1>Dashboard</h1>
+        <button type="button" class="btn primary" data-action="add-product">＋ เพิ่มสินค้า</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>แนวโน้มราคาสินค้า</h2><select id="dashProduct" aria-label="เลือกสินค้าสำหรับกราฟ"></select></div>
+          <div class="chart-box"><canvas id="dashChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>สินค้าที่เพิ่มล่าสุด</h2><a href="#products">ดูทั้งหมด</a></div>
+          <ul class="list" id="recentList"></ul>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>สินค้าที่มีการเปลี่ยนแปลงราคา</h2></div>
+        <p class="hint">เทียบการบันทึกล่าสุดกับรายการก่อนหน้าของสินค้าเดียวกัน</p>
+        <div class="table-wrap" id="changedTable"></div>
+      </div>
+    </section>
+
+    <!-- ===== Products ===== -->
+    <section class="page" id="page-products">
+      <div class="page-head">
+        <h1>จัดการสินค้า</h1>
+        <button type="button" class="btn primary" data-action="add-product">＋ เพิ่มสินค้า</button>
+      </div>
+      <div class="card">
+        <div class="filters">
+          <label>ค้นหา<input type="search" id="productSearch" placeholder="ชื่อหรือรหัสสินค้า"></label>
+          <label>หมวดหมู่<select id="productCategory"></select></label>
+        </div>
+        <p class="hint" id="productCount"></p>
+        <div class="table-wrap" id="productTable"></div>
+      </div>
+    </section>
+
+    <!-- ===== Record price ===== -->
+    <section class="page" id="page-record">
+      <div class="page-head"><h1>บันทึกราคาสินค้า</h1></div>
+      <div class="card">
+        <form id="priceForm" novalidate></form>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>รายการบันทึกล่าสุด (20 รายการ)</h2></div>
+        <div class="table-wrap" id="latestPrices"></div>
+      </div>
+    </section>
+
+    <!-- ===== History ===== -->
+    <section class="page" id="page-history">
+      <div class="page-head"><h1>ประวัติราคาสินค้า</h1></div>
+      <div class="card">
+        <div class="filters">
+          <label>สินค้า<select id="historyProduct"></select></label>
+          <label>เรียงตามวันที่<select id="historyOrder"><option value="desc">ใหม่ → เก่า</option><option value="asc">เก่า → ใหม่</option></select></label>
+        </div>
+      </div>
+      <div class="stats" id="historyStats"></div>
+      <div class="card">
+        <div class="card-head"><h2>กราฟแนวโน้มราคาย้อนหลัง</h2></div>
+        <div class="chart-box"><canvas id="historyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <p class="hint">“ราคาก่อนหน้า” คือรายการก่อนหน้าตามวันที่ (วันเดียวกันเรียงตามเวลาที่บันทึก)</p>
+        <div class="table-wrap" id="historyTable"></div>
+      </div>
+    </section>
+
+    <!-- ===== Compare ===== -->
+    <section class="page" id="page-compare">
+      <div class="page-head"><h1>เปรียบเทียบราคา</h1></div>
+      <div class="card">
+        <div class="filters">
+          <label>สินค้า<select id="compareProduct"></select></label>
+          <label>ตั้งแต่วันที่<input type="date" id="compareFrom"></label>
+          <label>ถึงวันที่<input type="date" id="compareTo"></label>
+        </div>
+        <p class="hint">เปรียบเทียบราคาทุกรายการของสินค้าที่เลือกในช่วงวันที่ (เว้นว่าง = ทั้งหมด)</p>
+      </div>
+      <div class="stats" id="compareStats"></div>
+      <div class="card">
+        <div class="card-head"><h2>ราคาเรียงจากน้อยไปมาก</h2></div>
+        <div class="chart-box"><canvas id="compareChart"></canvas></div>
+        <div class="table-wrap" id="compareTable"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>เปรียบเทียบระหว่างสองช่วงเวลา</h2></div>
+        <p class="hint">คำนวณจากทุกรายการของสินค้าที่เลือกในแต่ละช่วง</p>
+        <div class="periods">
+          <fieldset><legend>ช่วง A (ฐาน)</legend><label>ตั้งแต่<input type="date" id="aFrom"></label><label>ถึง<input type="date" id="aTo"></label></fieldset>
+          <fieldset><legend>ช่วง B (เปรียบเทียบ)</legend><label>ตั้งแต่<input type="date" id="bFrom"></label><label>ถึง<input type="date" id="bTo"></label></fieldset>
+        </div>
+        <div class="table-wrap" id="periodTable"></div>
+      </div>
+    </section>
+
+    <!-- ===== Reports ===== -->
+    <section class="page" id="page-reports">
+      <div class="page-head">
+        <h1>รายงานข้อมูล</h1>
+        <div class="actions">
+          <button type="button" class="btn" id="exportCsv">⬇ ส่งออก CSV (เปิดด้วย Excel)</button>
+          <button type="button" class="btn primary" id="printReport">🖨 พิมพ์รายงาน</button>
+        </div>
+      </div>
+      <div class="card no-print">
+        <div class="filters">
+          <label>ประเภทรายงาน<select id="reportType"><option value="products">ข้อมูลสินค้าทั้งหมด</option><option value="prices">ประวัติราคาสินค้า</option></select></label>
+          <label>หมวดหมู่<select id="reportCategory"></select></label>
+          <label><span id="reportFromLabel">ตั้งแต่วันที่</span><input type="date" id="reportFrom"></label>
+          <label><span id="reportToLabel">ถึงวันที่</span><input type="date" id="reportTo"></label>
+          <button type="button" class="btn" id="reportReset">ล้างตัวกรอง</button>
+        </div>
+      </div>
+      <div class="card report">
+        <div class="report-head"><h2 id="reportTitle"></h2><p class="hint" id="reportMeta"></p></div>
+        <div class="table-wrap" id="reportTable"></div>
+      </div>
+    </section>
+
+    <!-- ===== Settings ===== -->
+    <section class="page" id="page-settings">
+      <div class="page-head"><h1>ตั้งค่าระบบ</h1></div>
+      <div class="grid-equal">
+        <div class="card">
+          <h2>ข้อมูลระบบและผู้ใช้งาน</h2>
+          <form id="settingsForm" novalidate>
+            <label>ชื่อระบบ *<input name="systemName" maxlength="60"></label>
+            <label>ชื่อผู้ใช้งาน *<input name="userName" maxlength="50"></label>
+            <label>ตำแหน่ง<input name="userRole" maxlength="50"></label>
+            <button class="btn primary">บันทึกการตั้งค่า</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>หมวดหมู่สินค้า</h2>
+          <form id="categoryForm" class="inline-form" novalidate>
+            <input name="category" maxlength="50" placeholder="ชื่อหมวดหมู่ใหม่" aria-label="ชื่อหมวดหมู่ใหม่">
+            <button class="btn primary">เพิ่ม</button>
+          </form>
+          <ul class="list" id="categoryList"></ul>
+        </div>
+        <div class="card">
+          <h2>หน่วยนับ</h2>
+          <form id="unitForm" class="inline-form" novalidate>
+            <input name="unit" maxlength="50" placeholder="ชื่อหน่วยนับใหม่" aria-label="ชื่อหน่วยนับใหม่">
+            <button class="btn primary">เพิ่ม</button>
+          </form>
+          <ul class="list" id="unitList"></ul>
+        </div>
+        <div class="card">
+          <h2>สำรองและจัดการข้อมูล</h2>
+          <p class="hint">ข้อมูลเก็บบน Cloud Firestore และใช้ร่วมกันทุกเครื่อง การกู้คืน โหลดตัวอย่าง หรือลบทั้งหมด มีผลกับผู้ใช้ทุกคน ควรสำรองข้อมูลก่อน</p>
+          <p class="hint" id="storageInfo"></p>
+          <div class="actions">
+            <button type="button" class="btn primary" id="backupBtn">⬇ สำรองข้อมูล (JSON)</button>
+            <label class="btn file-btn">⬆ กู้คืนข้อมูล<input type="file" id="restoreInput" accept=".json,application/json"></label>
+            <button type="button" class="btn" id="sampleBtn">โหลดข้อมูลตัวอย่าง</button>
+            <button type="button" class="btn danger" id="clearBtn">ลบสินค้าและราคาทั้งหมด</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal กลาง ใช้ร่วมกันทั้งเพิ่ม/แก้ไข -->
+<dialog id="modal" aria-labelledby="modalTitle">
+  <div class="modal-head"><h2 id="modalTitle"></h2><button type="button" class="icon-btn" data-action="close-modal" aria-label="ปิด">✕</button></div>
+  <div id="modalBody"></div>
+</dialog>
+<dialog id="confirmDialog" class="confirm">
+  <p id="confirmText"></p>
+  <div class="actions end">
+    <button type="button" class="btn" id="confirmNo">ยกเลิก</button>
+    <button type="button" class="btn danger" id="confirmYes">ยืนยัน</button>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script type="module" src="script.js"></script>
+</body>
+</html>
