@@ -33,12 +33,14 @@ service cloud.firestore {
     match /products/{id} {
       allow read, delete: if isMember();
       allow create, update: if isMember()
-        && request.resource.data.keys().hasOnly(['code', 'name', 'category', 'brand', 'unit', 'description', 'image', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['code', 'name', 'category', 'brand', 'unit', 'sizes', 'description', 'image', 'createdAt'])
         && shortText(request.resource.data.code, 30) && request.resource.data.code.size() > 0
         && shortText(request.resource.data.name, 120) && request.resource.data.name.size() > 0
         && shortText(request.resource.data.category, 50)
         && shortText(request.resource.data.brand, 60)
         && shortText(request.resource.data.unit, 50)
+        && request.resource.data.sizes is list
+        && request.resource.data.sizes.size() <= 30
         && shortText(request.resource.data.description, 1000)
         && shortText(request.resource.data.image, 500000)
         && request.resource.data.createdAt is number;
@@ -47,8 +49,9 @@ service cloud.firestore {
     match /prices/{id} {
       allow read, delete: if isMember();
       allow create, update: if isMember()
-        && request.resource.data.keys().hasOnly(['productId', 'price', 'date', 'note', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['productId', 'size', 'price', 'date', 'note', 'createdAt'])
         && shortText(request.resource.data.productId, 100)
+        && shortText(request.resource.data.size, 50)
         && request.resource.data.price is number
         && request.resource.data.price > 0 && request.resource.data.price <= 999999999
         && request.resource.data.date is string
