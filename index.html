@@ -34,12 +34,9 @@
 <aside class="sidebar" id="sidebar">
   <div class="brand"><span class="brand-mark">฿</span><span>PriceBook</span></div>
   <nav aria-label="เมนูหลัก">
-    <a href="#dashboard" data-page="dashboard"><span>📊</span>Dashboard</a>
-    <a href="#products" data-page="products"><span>📦</span>จัดการสินค้า</a>
-    <a href="#record" data-page="record"><span>📝</span>บันทึกราคาสินค้า</a>
-    <a href="#history" data-page="history"><span>📈</span>ประวัติราคาสินค้า</a>
-    <a href="#compare" data-page="compare"><span>⚖️</span>เปรียบเทียบราคา</a>
-    <a href="#reports" data-page="reports"><span>📄</span>รายงาน</a>
+    <a href="#products" data-page="products"><span>📦</span>สินค้า</a>
+    <a href="#history" data-page="history"><span>📈</span>ประวัติราคา</a>
+    <a href="#reports" data-page="reports"><span>📄</span>พิมพ์และส่งออก</a>
     <a href="#settings" data-page="settings"><span>⚙️</span>ตั้งค่าระบบ</a>
   </nav>
 </aside>
@@ -57,110 +54,73 @@
   </header>
 
   <main>
-    <!-- ===== Dashboard ===== -->
-    <section class="page" id="page-dashboard">
-      <div class="page-head">
-        <h1>Dashboard</h1>
-        <button type="button" class="btn primary" data-action="add-product">＋ เพิ่มสินค้า</button>
-      </div>
-      <div class="stats" id="stats"></div>
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head"><h2>แนวโน้มราคาสินค้า</h2><select id="dashProduct" aria-label="เลือกสินค้าสำหรับกราฟ"></select></div>
-          <div class="chart-box"><canvas id="dashChart"></canvas></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h2>สินค้าที่เพิ่มล่าสุด</h2><a href="#products">ดูทั้งหมด</a></div>
-          <ul class="list" id="recentList"></ul>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>สินค้าที่มีการเปลี่ยนแปลงราคา</h2></div>
-        <p class="hint">เทียบการบันทึกล่าสุดกับรายการก่อนหน้าของสินค้าเดียวกัน</p>
-        <div class="table-wrap" id="changedTable"></div>
-      </div>
-    </section>
-
-    <!-- ===== Products ===== -->
+    <!-- ===== Products (หน้าแรก) ===== -->
     <section class="page" id="page-products">
       <div class="page-head">
-        <h1>จัดการสินค้า</h1>
-        <button type="button" class="btn primary" data-action="add-product">＋ เพิ่มสินค้า</button>
+        <div><h1>สินค้า</h1><p class="hint">ค้นหาสินค้า ดูราคาล่าสุด และกดที่ชื่อเพื่อดูรายละเอียด</p></div>
+        <div class="actions">
+          <button type="button" class="btn" data-action="add-product">＋ เพิ่มสินค้า</button>
+          <button type="button" class="btn primary" data-action="add-price">📝 เปลี่ยนราคา</button>
+        </div>
       </div>
       <div class="card">
+        <label class="search">ค้นหาสินค้า<input type="search" id="productSearch" placeholder="🔍 พิมพ์ชื่อ รหัส หรือยี่ห้อ"></label>
         <div class="filters">
-          <label>ค้นหา<input type="search" id="productSearch" placeholder="ชื่อหรือรหัสสินค้า"></label>
           <label>หมวดหมู่<select id="productCategory"></select></label>
+          <label>เรียงตาม<select id="productSort">
+            <option value="code">รหัสสินค้า</option>
+            <option value="new">เพิ่มล่าสุด</option>
+            <option value="changed">ราคาเปลี่ยนมากที่สุด</option>
+            <option value="low">ราคาต่ำ → สูง</option>
+            <option value="high">ราคาสูง → ต่ำ</option>
+          </select></label>
         </div>
-        <p class="hint" id="productCount"></p>
+        <p class="hint" id="productCount" role="status"></p>
         <div class="table-wrap" id="productTable"></div>
       </div>
     </section>
 
-    <!-- ===== Record price ===== -->
-    <section class="page" id="page-record">
-      <div class="page-head"><h1>บันทึกราคาสินค้า</h1></div>
-      <div class="card">
-        <form id="priceForm" novalidate></form>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>รายการบันทึกล่าสุด (20 รายการ)</h2></div>
-        <div class="table-wrap" id="latestPrices"></div>
-      </div>
-    </section>
-
-    <!-- ===== History ===== -->
+    <!-- ===== Product detail: history + compare ===== -->
     <section class="page" id="page-history">
-      <div class="page-head"><h1>ประวัติราคาสินค้า</h1></div>
-      <div class="card">
-        <div class="filters">
-          <label>สินค้า<select id="historyProduct"></select></label>
-          <label>เรียงตามวันที่<select id="historyOrder"><option value="desc">ใหม่ → เก่า</option><option value="asc">เก่า → ใหม่</option></select></label>
+      <div class="page-head">
+        <div><h1>ประวัติราคา</h1><p class="hint">ข้อมูล กราฟ และการเปรียบเทียบราคาของสินค้าทีละรายการ</p></div>
+        <a class="btn" href="#products">← กลับไปรายการสินค้า</a>
+      </div>
+      <p class="card empty" id="historyEmpty" hidden>ยังไม่มีสินค้า เพิ่มสินค้าได้ที่หน้า “สินค้า”</p>
+      <div id="historyContent">
+        <div class="card">
+          <label>เลือกสินค้า<select id="historyProduct"></select></label>
+          <div class="product-info" id="productInfo"></div>
         </div>
-      </div>
-      <div class="stats" id="historyStats"></div>
-      <div class="card">
-        <div class="card-head"><h2>กราฟแนวโน้มราคาย้อนหลัง</h2></div>
-        <div class="chart-box"><canvas id="historyChart"></canvas></div>
-      </div>
-      <div class="card">
-        <p class="hint">“ราคาก่อนหน้า” คือรายการก่อนหน้าตามวันที่ (วันเดียวกันเรียงตามเวลาที่บันทึก)</p>
-        <div class="table-wrap" id="historyTable"></div>
-      </div>
-    </section>
-
-    <!-- ===== Compare ===== -->
-    <section class="page" id="page-compare">
-      <div class="page-head"><h1>เปรียบเทียบราคา</h1></div>
-      <div class="card">
-        <div class="filters">
-          <label>สินค้า<select id="compareProduct"></select></label>
-          <label>ตั้งแต่วันที่<input type="date" id="compareFrom"></label>
-          <label>ถึงวันที่<input type="date" id="compareTo"></label>
+        <div class="stats" id="historyStats"></div>
+        <div class="card">
+          <div class="card-head"><h2>กราฟและรายการราคา</h2></div>
+          <div class="filters">
+            <label>ตั้งแต่วันที่<input type="date" id="historyFrom"></label>
+            <label>ถึงวันที่<input type="date" id="historyTo"></label>
+            <label>เรียงรายการ<select id="historyOrder"><option value="desc">วันที่ใหม่ → เก่า</option><option value="asc">วันที่เก่า → ใหม่</option><option value="price">ราคาต่ำ → สูง</option></select></label>
+            <button type="button" class="btn" id="historyReset">ดูทุกช่วงเวลา</button>
+          </div>
+          <div class="chart-box"><canvas id="historyChart"></canvas></div>
+          <p class="hint" id="historyCount"></p>
+          <div class="table-wrap" id="historyTable"></div>
         </div>
-        <p class="hint">เปรียบเทียบราคาทุกรายการของสินค้าที่เลือกในช่วงวันที่ (เว้นว่าง = ทั้งหมด)</p>
-      </div>
-      <div class="stats" id="compareStats"></div>
-      <div class="card">
-        <div class="card-head"><h2>ราคาเรียงจากน้อยไปมาก</h2></div>
-        <div class="chart-box"><canvas id="compareChart"></canvas></div>
-        <div class="table-wrap" id="compareTable"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>เปรียบเทียบระหว่างสองช่วงเวลา</h2></div>
-        <p class="hint">คำนวณจากทุกรายการของสินค้าที่เลือกในแต่ละช่วง</p>
-        <div class="periods">
-          <fieldset><legend>ช่วง A (ฐาน)</legend><label>ตั้งแต่<input type="date" id="aFrom"></label><label>ถึง<input type="date" id="aTo"></label></fieldset>
-          <fieldset><legend>ช่วง B (เปรียบเทียบ)</legend><label>ตั้งแต่<input type="date" id="bFrom"></label><label>ถึง<input type="date" id="bTo"></label></fieldset>
-        </div>
-        <div class="table-wrap" id="periodTable"></div>
+        <details class="card">
+          <summary>เปรียบเทียบราคาระหว่างสองช่วงเวลา</summary>
+          <p class="hint">คำนวณจากทุกรายการของสินค้าที่เลือกในแต่ละช่วง</p>
+          <div class="periods">
+            <fieldset><legend>ช่วง A (ฐาน)</legend><label>ตั้งแต่<input type="date" id="aFrom"></label><label>ถึง<input type="date" id="aTo"></label></fieldset>
+            <fieldset><legend>ช่วง B (เปรียบเทียบ)</legend><label>ตั้งแต่<input type="date" id="bFrom"></label><label>ถึง<input type="date" id="bTo"></label></fieldset>
+          </div>
+          <div class="table-wrap" id="periodTable"></div>
+        </details>
       </div>
     </section>
 
     <!-- ===== Reports ===== -->
     <section class="page" id="page-reports">
       <div class="page-head">
-        <h1>รายงานข้อมูล</h1>
+        <h1>พิมพ์และส่งออก</h1>
         <div class="actions">
           <button type="button" class="btn" id="exportCsv">⬇ ส่งออก CSV (เปิดด้วย Excel)</button>
           <button type="button" class="btn primary" id="printReport">🖨 พิมพ์รายงาน</button>
