@@ -89,7 +89,10 @@
       <p class="card empty" id="historyEmpty" hidden>ยังไม่มีสินค้า เพิ่มสินค้าได้ที่หน้า “สินค้า”</p>
       <div id="historyContent">
         <div class="card">
-          <label>เลือกสินค้า<select id="historyProduct"></select></label>
+          <div class="filters">
+            <label>เลือกสินค้า<select id="historyProduct"></select></label>
+            <label id="historySizeField" hidden>ขนาดสินค้า<select id="historySize"><option value="">ทุกขนาด</option></select></label>
+          </div>
           <div class="product-info" id="productInfo"></div>
         </div>
         <div class="stats" id="historyStats"></div>
