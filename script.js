@@ -22,6 +22,10 @@ const norm = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const MAX_PRICE = 999999999;
 const DEFAULT_UNITS = ['ชิ้น', 'ขวด', 'กล่อง', 'แพ็ค', 'ถุง', 'กระป๋อง', 'กิโลกรัม', 'ลิตร', 'ฟอง', 'แผง'];
+const cleanSizes = value => {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\n]/) : [];
+  return [...new Set(list.map(v => String(v).trim()).filter(Boolean))].slice(0, 30);
+};
 
 /* ---------- 2) ข้อมูล (db คือสำเนาล่าสุดจาก Firestore) ---------- */
 const emptyData = () => ({ version: 1, categories: [], units: [], products: [], prices: [], settings: { systemName: 'ระบบจัดการราคาสินค้า', userName: '', userRole: '' } });
@@ -30,23 +34,26 @@ let db = emptyData();
 function sampleData() {
   const categories = ['เครื่องดื่ม', 'อาหารแห้ง', 'ของใช้ในบ้าน', 'เครื่องใช้ไฟฟ้า', 'เครื่องเขียน'];
   const items = [
-    ['P001', 'น้ำดื่ม 1.5 ลิตร แพ็ค 6', 'เครื่องดื่ม', 'ตัวอย่าง A', 'แพ็ค', 55],
-    ['P002', 'ข้าวหอมมะลิ 5 กก.', 'อาหารแห้ง', 'ตัวอย่าง B', 'ถุง', 210],
-    ['P003', 'น้ำมันพืช 1 ลิตร', 'อาหารแห้ง', 'ตัวอย่าง C', 'ขวด', 52],
-    ['P004', 'ผงซักฟอก 2.7 กก.', 'ของใช้ในบ้าน', 'ตัวอย่าง D', 'ถุง', 165],
-    ['P005', 'พัดลมตั้งพื้น 16 นิ้ว', 'เครื่องใช้ไฟฟ้า', 'ตัวอย่าง E', 'ชิ้น', 890],
-    ['P006', 'สมุดปกอ่อน แพ็ค 12', 'เครื่องเขียน', 'ตัวอย่าง F', 'แพ็ค', 95]
+    ['P001', 'น้ำดื่ม 1.5 ลิตร', 'เครื่องดื่ม', 'ตัวอย่าง A', 'แพ็ค', 55, ['แพ็ค 6 ขวด', 'แพ็ค 12 ขวด']],
+    ['P002', 'ข้าวหอมมะลิ', 'อาหารแห้ง', 'ตัวอย่าง B', 'ถุง', 210, ['5 กก.', '10 กก.']],
+    ['P003', 'น้ำมันพืช 1 ลิตร', 'อาหารแห้ง', 'ตัวอย่าง C', 'ขวด', 52, []],
+    ['P004', 'ผงซักฟอก', 'ของใช้ในบ้าน', 'ตัวอย่าง D', 'ถุง', 165, ['2.7 กก.', '4.5 กก.']],
+    ['P005', 'พัดลมตั้งพื้น 16 นิ้ว', 'เครื่องใช้ไฟฟ้า', 'ตัวอย่าง E', 'ชิ้น', 890, []],
+    ['P006', 'สมุดปกอ่อน แพ็ค 12', 'เครื่องเขียน', 'ตัวอย่าง F', 'แพ็ค', 95, []]
   ];
   const trend = [0.95, 0.97, 1, 0.99, 1.03, 1.06];
   const products = [], prices = [];
   const now = Date.now();
-  items.forEach(([code, name, category, brand, unit, base], i) => {
+  items.forEach(([code, name, category, brand, unit, base, sizes], i) => {
     const id = 'sample-' + code;
-    products.push({ id, code, name, category, brand, unit, description: 'ข้อมูลตัวอย่างสำหรับทดสอบระบบ ราคาไม่ใช่ราคาตลาดจริง', image: '', createdAt: now - (items.length - i) * 60000 });
+    products.push({ id, code, name, category, brand, unit, sizes: cleanSizes(sizes), description: 'ข้อมูลตัวอย่างสำหรับทดสอบระบบ ราคาไม่ใช่ราคาตลาดจริง', image: '', createdAt: now - (items.length - i) * 60000 });
     trend.forEach((t, k) => {
       const d = new Date(); d.setDate(d.getDate() - (trend.length - 1 - k) * 30 - i);
       const wave = i % 2 ? 2 - t : t; // บางสินค้าราคาขึ้น บางสินค้าราคาลง
-      prices.push({ id: `sample-${code}-${k}`, productId: id, price: round2(Math.round(base * wave * 4) / 4), date: isoDate(d), note: '', createdAt: now - (trend.length - k) * 1000 });
+      const sizeList = sizes.length ? sizes : [''];
+      sizeList.forEach((size, si) => {
+        prices.push({ id: `sample-${code}-${k}-${si}`, productId: id, size, price: round2(Math.round(base * wave * (size ? (si + 1) : 1) * 4) / 4), date: isoDate(d), note: '', createdAt: now - (trend.length - k) * 1000 });
+      });
     });
   });
   const units = [...DEFAULT_UNITS];
@@ -62,6 +69,7 @@ function cleanData(raw) {
   const products = raw.products.map(p => {
     const o = {
       id: str(p?.id), code: str(p?.code), name: str(p?.name), category: str(p?.category), brand: str(p?.brand), unit: str(p?.unit),
+      sizes: cleanSizes(p?.sizes),
       description: str(p?.description), image: /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(p?.image) ? p.image : '',
       createdAt: Number(p?.createdAt) || 0
     };
@@ -70,8 +78,10 @@ function cleanData(raw) {
     return o;
   });
   const prices = raw.prices.map(r => {
-    const o = { id: str(r?.id), productId: str(r?.productId), price: Number(r?.price), date: str(r?.date), note: str(r?.note), createdAt: Number(r?.createdAt) || 0 };
+    const o = { id: str(r?.id), productId: str(r?.productId), size: str(r?.size), price: Number(r?.price), date: str(r?.date), note: str(r?.note), createdAt: Number(r?.createdAt) || 0 };
     if (!o.id || priceIds.has(o.id) || !ids.has(o.productId) || !(o.price > 0 && o.price <= MAX_PRICE) || !isValidDate(o.date)) fail('ข้อมูลราคาไม่ถูกต้อง');
+    const product = products.find(p => p.id === o.productId);
+    if (o.size && (!product.sizes?.length || !product.sizes.includes(o.size))) fail('ขนาดของรายการราคาไม่ถูกต้อง');
     priceIds.add(o.id);
     return o;
   });
@@ -121,8 +131,10 @@ const editedFields = (original, data) => Object.fromEntries(Object.entries(data)
 /* ---------- 3) คำนวณ ---------- */
 const getProduct = id => db.products.find(p => p.id === id);
 const byDateAsc = (a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
-const pricesOf = id => db.prices.filter(r => r.productId === id).sort(byDateAsc);
-const latestOf = id => pricesOf(id).at(-1);
+const pricesOf = (id, size) => db.prices
+  .filter(r => r.productId === id && (size === undefined || r.size === size))
+  .sort(byDateAsc);
+const latestOf = (id, size) => pricesOf(id, size).at(-1);
 
 function change(current, previous) {
   if (previous === undefined) return null;
@@ -220,7 +232,7 @@ function renderProducts() {
   const items = sortedProducts()
     .filter(p => (!cat || p.category === cat) && (!q || norm(`${p.code} ${p.name} ${p.brand}`).includes(q)))
     .map(p => {
-      const rows = pricesOf(p.id), last = rows.at(-1);
+      const rows = pricesOf(p.id), last = p.sizes.length ? null : rows.at(-1);
       return { p, last, change: change(last?.price, rows.at(-2)?.price) };
     });
   // สินค้าที่ไม่มีข้อมูลสำหรับเรียง อยู่ท้ายรายการเสมอ
@@ -234,7 +246,12 @@ function renderProducts() {
   $('#productCount').textContent = `แสดง ${items.length} จาก ${db.products.length} รายการ`;
   $('#productTable').innerHTML = table([
     ['สินค้า', ({ p }) => `<div class="product">${thumb(p)}<div><a href="#history" data-action="view-history" data-id="${esc(p.id)}">${esc(p.name)}</a><small>${esc([p.code, p.brand, p.category].filter(Boolean).join(' · '))}</small></div></div>`, 'main'],
-    ['ราคาล่าสุด', ({ p, last }) => last ? `<strong class="price">${baht(last.price)}</strong><small>ต่อ${esc(p.unit)} · ${thDate(last.date)}</small>` : '<span class="flat">ยังไม่มีราคา</span>', 'num'],
+    ['ราคาล่าสุด', ({ p, last }) => p.sizes.length
+      ? p.sizes.map(size => {
+          const r = latestOf(p.id, size);
+          return r ? `<div><strong class="price">${baht(r.price)}</strong><small>${esc(size)} · ${thDate(r.date)}</small></div>` : `<div><strong class="price">-</strong><small>${esc(size)} · ยังไม่มีราคา</small></div>`;
+        }).join('')
+      : last ? `<strong class="price">${baht(last.price)}</strong><small>ต่อ${esc(p.unit)} · ${thDate(last.date)}</small>` : '<span class="flat">ยังไม่มีราคา</span>', 'num'],
     ['เปลี่ยนจากครั้งก่อน', x => changeHtml(x.change), 'num'],
     ['จัดการ', ({ p }) => `<span class="actions"><button type="button" class="btn" data-action="add-price" data-id="${esc(p.id)}">บันทึกราคา</button><button type="button" class="btn" data-action="view-history" data-id="${esc(p.id)}">ดูรายละเอียด</button></span>`, 'acts']
   ], items, db.products.length ? 'ไม่พบสินค้า ลองเปลี่ยนคำค้นหาหรือหมวดหมู่' : 'ยังไม่มีสินค้า กด “เพิ่มสินค้า” เพื่อเริ่มต้น');
@@ -305,7 +322,7 @@ function resizeImage(file) {
 }
 
 function productForm(id) {
-  const p = getProduct(id) || { code: nextCode(), name: '', category: '', brand: '', unit: '', description: '', image: '' };
+  const p = getProduct(id) || { code: nextCode(), name: '', category: '', brand: '', unit: '', sizes: [], description: '', image: '' };
   openModal(id ? 'แก้ไขสินค้า' : 'เพิ่มสินค้าใหม่', `
     <form id="productForm" novalidate>
       <div class="form-grid">
@@ -314,6 +331,7 @@ function productForm(id) {
         ${listField('category', p.category)}
         ${field('brand', 'ยี่ห้อ', input('brand', p.brand, 'maxlength="60"'))}
         ${listField('unit', p.unit)}
+        ${field('sizes', 'ขนาดสินค้า (คั่นด้วยจุลภาค)', `<textarea name="sizes" rows="2" maxlength="500" placeholder="เช่น 250 มล., 500 มล., 1 ลิตร">${esc((p.sizes || []).join(', '))}</textarea>`, 'full')}
         ${field('image', 'รูปภาพสินค้า (ถ้ามี)', '<input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif">')}
         ${field('description', 'รายละเอียดสินค้า', `<textarea name="description" rows="3" maxlength="1000">${esc(p.description)}</textarea>`, 'full')}
       </div>
@@ -344,10 +362,16 @@ function productForm(id) {
     if (!v.category) errors.category = 'กรุณาเลือกหมวดหมู่';
     if (!v.unit) errors.unit = 'กรุณาเลือกหน่วยนับ';
     if (!showErrors(form, errors)) return;
-    const data = { code: v.code, name: v.name, category: v.category, brand: v.brand, unit: v.unit, description: v.description, image };
+    const sizes = cleanSizes(v.sizes);
+    const data = { code: v.code, name: v.name, category: v.category, brand: v.brand, unit: v.unit, sizes, description: v.description, image };
     const ok = await commit(d => {
-      if (id) Object.assign(d.products.find(x => x.id === id), editedFields(p, data));
-      else d.products.push({ id: newId(), createdAt: Date.now(), ...data });
+      if (id) {
+        Object.assign(d.products.find(x => x.id === id), editedFields(p, data));
+        if (sizes.length && !(p.sizes || []).length) {
+          d.prices.forEach(r => { if (r.productId === id && !r.size) r.size = sizes[0]; });
+        }
+        d.prices = d.prices.filter(r => r.productId !== id || !sizes.length || sizes.includes(r.size));
+      } else d.products.push({ id: newId(), createdAt: Date.now(), ...data });
     });
     if (ok) { closeModal(); render(); toast(id ? 'แก้ไขสินค้าสำเร็จ' : 'เพิ่มสินค้าสำเร็จ'); }
   });
@@ -371,6 +395,7 @@ function priceFields(r) {
       <input type="hidden" name="productId" value="${esc(r.productId)}">
       <span class="error"></span>
     </div>
+    ${field('size', 'ขนาดสินค้า', '<select name="size" id="priceSize"><option value="">-- เลือกขนาด --</option></select>')}
     ${field('price', 'ราคาสินค้า (บาท) *', input('price', r.price, 'type="number" min="0.01" step="0.01" inputmode="decimal"'))}
     ${field('date', 'วันที่บันทึกราคา *', input('date', r.date, `type="date" max="${today()}"`))}
     ${field('note', 'หมายเหตุเพิ่มเติม', `<textarea name="note" rows="2" maxlength="500">${esc(r.note)}</textarea>`, 'full')}
@@ -425,25 +450,42 @@ function bindCombo(form, onChange = () => {}) {
 
 function validatePrice(form) {
   const v = formValues(form), errors = {}, price = Number(v.price);
+  const p = getProduct(v.productId);
   if (!getProduct(v.productId)) errors.productSearch = 'กรุณาเลือกสินค้าจากรายการ';
+  else if (p.sizes?.length && !p.sizes.includes(v.size)) errors.size = 'กรุณาเลือกขนาดสินค้าของรายการนี้';
+  else if (!p.sizes?.length) v.size = '';
   if (!v.price || !(price > 0 && price <= MAX_PRICE)) errors.price = 'ราคาต้องมากกว่า 0 และไม่เกิน ' + money(MAX_PRICE);
   else if (!/^\d+(\.\d{1,2})?$/.test(v.price)) errors.price = 'ใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง';
   if (!isValidDate(v.date)) errors.date = 'กรุณาเลือกวันที่ให้ถูกต้อง';
   else if (v.date > today()) errors.date = 'ไม่สามารถบันทึกวันที่ในอนาคต';
-  return showErrors(form, errors) ? { productId: v.productId, price, date: v.date, note: v.note } : null;
+  return showErrors(form, errors) ? { productId: v.productId, size: v.size, price, date: v.date, note: v.note } : null;
+}
+
+function updatePriceSize(form, selected = '') {
+  const p = getProduct(form.elements.productId.value);
+  const select = form.elements.size;
+  if (!select) return;
+  select.innerHTML = p?.sizes?.length
+    ? `<option value="">-- เลือกขนาด --</option>${p.sizes.map(size => `<option value="${esc(size)}">${esc(size)}</option>`).join('')}`
+    : '<option value="">ไม่มีการแยกขนาด</option>';
+  select.disabled = !p?.sizes?.length;
+  select.value = p?.sizes?.includes(selected) ? selected : '';
 }
 
 function addPrice(productId = '') {
   if (!db.products.length) return toast('ยังไม่มีสินค้า กรุณาเพิ่มสินค้าก่อน', true);
-  openModal('บันทึกราคา', `<form id="priceForm" novalidate>${priceFields({ formId: 'new', productId, price: '', date: today(), note: '' })}
+  openModal('บันทึกราคา', `<form id="priceForm" novalidate>${priceFields({ formId: 'new', productId, size: '', price: '', date: today(), note: '' })}
     <p class="hint" id="lastPriceHint"></p><div class="actions end"><button type="button" class="btn" data-action="close-modal">ยกเลิก</button><button class="btn primary">💾 บันทึกราคา</button></div></form>`);
   const form = $('#priceForm');
   const updateLastHint = () => {
-    const l = latestOf(form.elements.productId.value);
-    $('#lastPriceHint').textContent = l ? `ราคาล่าสุด ${baht(l.price)} เมื่อ ${thDate(l.date)}` : '';
+    const id = form.elements.productId.value, p = getProduct(id), size = form.elements.size.value;
+    updatePriceSize(form, size);
+    const l = p?.sizes?.length ? latestOf(id, size) : latestOf(id, '');
+    $('#lastPriceHint').textContent = l ? `ราคาล่าสุด${p?.sizes?.length && size ? ` (${size})` : ''} ${baht(l.price)} เมื่อ ${thDate(l.date)}` : '';
   };
   bindCombo(form, updateLastHint);
   updateLastHint();
+  form.elements.size.addEventListener('change', updateLastHint);
   form.elements[productId ? 'price' : 'productSearch'].focus();
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -459,8 +501,10 @@ const rowActions = r => `<span class="actions"><button type="button" class="btn 
 function editPrice(id) {
   const r = db.prices.find(x => x.id === id);
   openModal('แก้ไขรายการราคา', `<form id="editPriceForm" novalidate>${priceFields({ ...r, formId: 'edit' })}<div class="actions end"><button type="button" class="btn" data-action="close-modal">ยกเลิก</button><button class="btn primary">บันทึกการแก้ไข</button></div></form>`);
-  bindCombo($('#editPriceForm'));
-  $('#editPriceForm').addEventListener('submit', async e => {
+  const form = $('#editPriceForm');
+  bindCombo(form, () => updatePriceSize(form));
+  updatePriceSize(form, r.size);
+  form.addEventListener('submit', async e => {
     e.preventDefault();
     const data = validatePrice(e.target);
     if (data && await commit(d => Object.assign(d.prices.find(x => x.id === id), editedFields(r, data)))) { closeModal(); render(); toast('แก้ไขรายการราคาสำเร็จ'); }
@@ -481,15 +525,23 @@ function renderHistory() {
   $('#historyEmpty').hidden = !!p;
   $('#historyContent').hidden = !p;
   if (!p) return;
+  const sizeSelect = $('#historySize');
+  const oldSize = sizeSelect.value;
+  sizeSelect.innerHTML = p.sizes?.length
+    ? `<option value="">ทุกขนาด</option>${p.sizes.map(size => `<option value="${esc(size)}">${esc(size)}</option>`).join('')}`
+    : '<option value="">ทุกขนาด</option>';
+  sizeSelect.value = p.sizes?.includes(oldSize) ? oldSize : '';
+  $('#historySizeField').hidden = !p.sizes?.length;
+  const selectedSize = p.sizes?.length ? sizeSelect.value : '';
 
   $('#productInfo').innerHTML = `${thumb(p)}
     <div><h2>${esc(p.name)}</h2>
-      <dl>${[['รหัส', p.code], ['หมวดหมู่', p.category], ['ยี่ห้อ', p.brand || '-'], ['หน่วยนับ', p.unit]].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <dl>${[['รหัส', p.code], ['หมวดหมู่', p.category], ['ยี่ห้อ', p.brand || '-'], ['หน่วยนับ', p.unit], ['ขนาด', p.sizes?.length ? p.sizes.join(', ') : 'ไม่แยกขนาด']].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${p.description ? `<p class="description">${esc(p.description)}</p>` : ''}</div>
     <div class="actions">${[['add-price', 'บันทึกราคา', 'primary'], ['edit-product', 'แก้ไขสินค้า', ''], ['delete-product', 'ลบสินค้า', 'danger']]
       .map(([a, t, cls]) => `<button type="button" class="btn ${cls}" data-action="${a}" data-id="${esc(p.id)}">${t}</button>`).join('')}</div>`;
 
-  const all = withChanges(pricesOf(id));
+  const all = withChanges(selectedSize ? pricesOf(id, selectedSize) : pricesOf(id));
   const from = $('#historyFrom').value, to = $('#historyTo').value;
   const error = rangeError(from, to);
   const rows = error ? [] : all.filter(r => inRange(r.date, from, to));
@@ -514,19 +566,20 @@ function renderHistory() {
   $('#historyCount').textContent = `${rows.length} รายการ`;
   $('#historyTable').innerHTML = table([
     ['วันที่', r => thDate(r.date), 'nowrap'],
+    ['ขนาด', r => esc(r.size || '-'), 'nowrap'],
     ['ราคา', r => `<strong>${baht(r.price)}</strong>${badge(r)}`, 'num'],
     ['เปลี่ยนจากครั้งก่อน', r => changeHtml(r.change), 'num'],
     ['หมายเหตุ', r => esc(r.note || '-'), 'wrap'],
     ['จัดการ', rowActions]
   ], order === 'price' ? byPrice : order === 'desc' ? [...rows].reverse() : rows, error || (all.length ? 'ไม่มีข้อมูลราคาในช่วงที่เลือก' : 'สินค้านี้ยังไม่มีประวัติราคา'));
-  renderPeriods(id);
+  renderPeriods(id, selectedSize);
 }
 
-function renderPeriods(id) {
+function renderPeriods(id, size = '') {
   const [aFrom, aTo, bFrom, bTo] = ['aFrom', 'aTo', 'bFrom', 'bTo'].map(x => $('#' + x).value);
   const error = rangeError(aFrom, aTo) || rangeError(bFrom, bTo) || (!aFrom || !aTo || !bFrom || !bTo ? 'กรุณาเลือกวันที่ให้ครบทั้งสองช่วง' : '');
   const summary = (from, to) => {
-    const v = pricesOf(id).filter(r => inRange(r.date, from, to)).map(r => r.price);
+    const v = pricesOf(id, size || undefined).filter(r => inRange(r.date, from, to)).map(r => r.price);
     return v.length ? { count: v.length, avg: round2(v.reduce((s, x) => s + x, 0) / v.length), min: Math.min(...v), max: Math.max(...v) } : { count: 0 };
   };
   const a = error ? { count: 0 } : summary(aFrom, aTo), b = error ? { count: 0 } : summary(bFrom, bTo);
@@ -562,6 +615,10 @@ function buildReport() {
     data = sortedProducts().filter(p => matches(p) && inRange(createdDate(p), from, to)).map(p => ({ p, last: latestOf(p.id), count: pricesOf(p.id).length }));
     columns = [
       ['รหัสสินค้า', x => x.p.code], ['ชื่อสินค้า', x => x.p.name], ['หมวดหมู่', x => x.p.category], ['ยี่ห้อ', x => x.p.brand], ['หน่วยนับ', x => x.p.unit],
+      ['ขนาดสินค้า', x => x.p.sizes?.length ? x.p.sizes.join(', ') : '-'],
+      ['ราคาตามขนาด (บาท)', x => x.p.sizes?.length
+        ? x.p.sizes.map(size => { const r = latestOf(x.p.id, size); return r ? `${size}: ${money(r.price)}` : `${size}: -`; }).join('\n')
+        : x.last ? money(x.last.price) : '', null, 'wrap'],
       ['รายละเอียด', x => x.p.description, null, 'wrap'],
       ['วันที่เพิ่มสินค้า', x => createdDate(x.p), x => thDate(createdDate(x.p))],
       ['จำนวนรายการราคา', x => x.count, null, 'num'],
@@ -572,7 +629,7 @@ function buildReport() {
     // คำนวณ "ราคาก่อนหน้า" จากประวัติทั้งหมดก่อน แล้วจึงกรองวันที่
     data = sortedProducts().filter(matches).flatMap(p => withChanges(pricesOf(p.id)).map(r => ({ ...r, p }))).filter(r => inRange(r.date, from, to)).sort((a, b) => byDateAsc(b, a));
     columns = [
-      ['วันที่', r => r.date, r => thDate(r.date)], ['รหัสสินค้า', r => r.p.code], ['ชื่อสินค้า', r => r.p.name], ['หมวดหมู่', r => r.p.category], ['หน่วยนับ', r => r.p.unit],
+      ['วันที่', r => r.date, r => thDate(r.date)], ['รหัสสินค้า', r => r.p.code], ['ชื่อสินค้า', r => r.p.name], ['หมวดหมู่', r => r.p.category], ['หน่วยนับ', r => r.p.unit], ['ขนาด', r => r.size || '-'],
       ['ราคา (บาท)', r => r.price, r => money(r.price), 'num'],
       ['ราคาก่อนหน้า (บาท)', r => r.prev ?? '', r => r.prev === undefined ? '-' : money(r.prev), 'num'],
       ['ส่วนต่าง (บาท)', r => r.change ? r.change.diff : '', r => changeHtml(r.change, 'diff'), 'num'],
@@ -753,7 +810,7 @@ function bindEvents() {
 
   $('#productSearch').addEventListener('input', renderProducts);
   ['productCategory', 'productSort'].forEach(id => $('#' + id).addEventListener('change', renderProducts));
-  ['historyProduct', 'historyFrom', 'historyTo', 'historyOrder', 'aFrom', 'aTo', 'bFrom', 'bTo'].forEach(id => $('#' + id).addEventListener('change', renderHistory));
+  ['historyProduct', 'historySize', 'historyFrom', 'historyTo', 'historyOrder', 'aFrom', 'aTo', 'bFrom', 'bTo'].forEach(id => $('#' + id).addEventListener('change', renderHistory));
   $('#historyReset').addEventListener('click', () => { $('#historyFrom').value = $('#historyTo').value = ''; renderHistory(); });
   ['reportType', 'reportCategory', 'reportFrom', 'reportTo'].forEach(id => $('#' + id).addEventListener('change', renderReports));
   $('#reportReset').addEventListener('click', () => { ['reportCategory', 'reportFrom', 'reportTo'].forEach(id => { $('#' + id).value = ''; }); renderReports(); });
