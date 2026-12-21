@@ -39,11 +39,12 @@ const text = v => typeof v === 'string' ? v : '';
 const safeImage = v => /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '';
 const toProduct = d => {
   const x = d.data();
-  return { id: d.id, code: text(x.code), name: text(x.name), category: text(x.category), brand: text(x.brand), unit: text(x.unit), description: text(x.description), image: safeImage(x.image), createdAt: Number(x.createdAt) || 0 };
+  const sizes = Array.isArray(x.sizes) ? [...new Set(x.sizes.map(text).map(v => v.trim()).filter(Boolean))] : [];
+  return { id: d.id, code: text(x.code), name: text(x.name), category: text(x.category), brand: text(x.brand), unit: text(x.unit), sizes, description: text(x.description), image: safeImage(x.image), createdAt: Number(x.createdAt) || 0 };
 };
 const toPrice = d => {
   const x = d.data();
-  return { id: d.id, productId: text(x.productId), price: Number(x.price) || 0, date: text(x.date), note: text(x.note), createdAt: Number(x.createdAt) || 0 };
+  return { id: d.id, productId: text(x.productId), size: text(x.size), price: Number(x.price) || 0, date: text(x.date), note: text(x.note), createdAt: Number(x.createdAt) || 0 };
 };
 
 /* ติดตามข้อมูลแบบเรียลไทม์ ส่งข้อมูลรวมให้ onData ทุกครั้งที่มีการเปลี่ยนแปลง */
