@@ -214,54 +214,30 @@ function drawChart(canvasId, type, labels, values, label) {
 const priceLine = (canvasId, rows) => drawChart(canvasId, 'line', rows.map(r => thDate(r.date)), rows.map(r => r.price), 'ราคา');
 
 /* ---------- 5) หน้าต่าง ๆ ---------- */
-function renderDashboard() {
-  const latest = db.products.map(p => ({ p, rows: pricesOf(p.id) })).filter(x => x.rows.length);
-  const sortedLatest = [...latest].sort((a, b) => a.rows.at(-1).price - b.rows.at(-1).price);
-  const changed = latest.map(x => {
-    const last = x.rows.at(-1), prev = x.rows.at(-2);
-    return { p: x.p, last, prev, change: change(last.price, prev?.price) };
-  }).filter(x => x.change && x.change.diff !== 0).sort((a, b) => Math.abs(b.change.pct) - Math.abs(a.change.pct));
-  const extreme = (label, x) => stat(label, x ? baht(x.rows.at(-1).price) : '-', x ? `${esc(x.p.name)} / ${esc(x.p.unit)} · ${thDate(x.rows.at(-1).date)}` : 'ยังไม่มีราคา');
-
-  $('#stats').innerHTML =
-    stat('สินค้าทั้งหมด', db.products.length.toLocaleString(), `${db.categories.length} หมวดหมู่`) +
-    stat('รายการบันทึกราคา', db.prices.length.toLocaleString(), 'รายการ') +
-    extreme('ราคาสูงสุด (ราคาล่าสุด)', sortedLatest.at(-1)) +
-    extreme('ราคาต่ำสุด (ราคาล่าสุด)', sortedLatest[0]) +
-    stat('สินค้าที่ราคาเปลี่ยนแปลง', changed.length, 'เทียบกับรายการก่อนหน้า');
-
-  $('#changedTable').innerHTML = table([
-    ['สินค้า', x => `<a href="#history" data-action="view-history" data-id="${esc(x.p.id)}">${esc(x.p.name)}</a><small>${esc(x.p.code)}</small>`],
-    ['ราคาก่อนหน้า', x => `${baht(x.prev.price)}<small>${thDate(x.prev.date)}</small>`, 'num'],
-    ['ราคาปัจจุบัน', x => `${baht(x.last.price)}<small>${thDate(x.last.date)}</small>`, 'num'],
-    ['การเปลี่ยนแปลง', x => changeHtml(x.change), 'num']
-  ], changed, 'ยังไม่มีสินค้าที่ราคาเปลี่ยนแปลง');
-
-  const recent = [...db.products].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-  $('#recentList').innerHTML = recent.map(p => {
-    const last = latestOf(p.id);
-    return `<li>${thumb(p)}<div><strong>${esc(p.name)}</strong><small>${esc(p.code)} · ${esc(p.category)}</small></div><span class="nowrap">${last ? baht(last.price) : '-'}</span></li>`;
-  }).join('') || '<li class="empty">ยังไม่มีสินค้า</li>';
-
-  fillSelect($('#dashProduct'), productOptions(), defaultProductId());
-  priceLine('dashChart', pricesOf($('#dashProduct').value));
-}
-
 function renderProducts() {
   fillSelect($('#productCategory'), categoryOptions());
-  const q = norm($('#productSearch').value), cat = $('#productCategory').value;
-  const rows = sortedProducts().filter(p => (!cat || p.category === cat) && (!q || norm(p.name).includes(q) || norm(p.code).includes(q)));
-  $('#productCount').textContent = `แสดง ${rows.length} จาก ${db.products.length} รายการ`;
+  const q = norm($('#productSearch').value), cat = $('#productCategory').value, sort = $('#productSort').value;
+  const items = sortedProducts()
+    .filter(p => (!cat || p.category === cat) && (!q || norm(`${p.code} ${p.name} ${p.brand}`).includes(q)))
+    .map(p => {
+      const rows = pricesOf(p.id), last = rows.at(-1);
+      return { p, last, change: change(last?.price, rows.at(-2)?.price) };
+    });
+  // สินค้าที่ไม่มีข้อมูลสำหรับเรียง อยู่ท้ายรายการเสมอ
+  const sorters = {
+    new: (a, b) => b.p.createdAt - a.p.createdAt,
+    changed: (a, b) => Math.abs(b.change?.pct ?? -1) - Math.abs(a.change?.pct ?? -1),
+    low: (a, b) => (a.last?.price ?? Infinity) - (b.last?.price ?? Infinity),
+    high: (a, b) => (b.last?.price ?? -1) - (a.last?.price ?? -1)
+  };
+  if (sorters[sort]) items.sort(sorters[sort]);
+  $('#productCount').textContent = `แสดง ${items.length} จาก ${db.products.length} รายการ`;
   $('#productTable').innerHTML = table([
-    ['รูป', thumb],
-    ['รหัส', p => esc(p.code), 'nowrap'],
-    ['ชื่อสินค้า', p => `<strong>${esc(p.name)}</strong><small>${esc(p.brand || 'ไม่ระบุยี่ห้อ')}</small>`],
-    ['หมวดหมู่', p => `<span class="badge">${esc(p.category)}</span>`],
-    ['หน่วยนับ', p => esc(p.unit)],
-    ['ราคาล่าสุด', p => { const l = latestOf(p.id); return l ? baht(l.price) : '-'; }, 'num'],
-    ['จัดการ', p => `<span class="actions">${[['view-product', 'ดู'], ['add-price', '+ราคา'], ['edit-product', 'แก้ไข'], ['delete-product', 'ลบ']]
-      .map(([a, t]) => `<button type="button" class="btn small${a === 'delete-product' ? ' danger' : ''}" data-action="${a}" data-id="${esc(p.id)}">${t}</button>`).join('')}</span>`]
-  ], rows, 'ไม่พบสินค้า');
+    ['สินค้า', ({ p }) => `<div class="product">${thumb(p)}<div><a href="#history" data-action="view-history" data-id="${esc(p.id)}">${esc(p.name)}</a><small>${esc([p.code, p.brand, p.category].filter(Boolean).join(' · '))}</small></div></div>`, 'main'],
+    ['ราคาล่าสุด', ({ p, last }) => last ? `<strong class="price">${baht(last.price)}</strong><small>ต่อ${esc(p.unit)} · ${thDate(last.date)}</small>` : '<span class="flat">ยังไม่มีราคา</span>', 'num'],
+    ['เปลี่ยนจากครั้งก่อน', x => changeHtml(x.change), 'num'],
+    ['จัดการ', ({ p }) => `<span class="actions"><button type="button" class="btn" data-action="add-price" data-id="${esc(p.id)}">บันทึกราคา</button><button type="button" class="btn" data-action="view-history" data-id="${esc(p.id)}">ดูรายละเอียด</button></span>`, 'acts']
+  ], items, db.products.length ? 'ไม่พบสินค้า ลองเปลี่ยนคำค้นหาหรือหมวดหมู่' : 'ยังไม่มีสินค้า กด “เพิ่มสินค้า” เพื่อเริ่มต้น');
 }
 
 /* ----- ฟอร์มสินค้า ----- */
@@ -377,21 +353,13 @@ function productForm(id) {
   });
 }
 
-function viewProduct(id) {
-  const p = getProduct(id);
-  const rows = [['รหัสสินค้า', p.code], ['ชื่อสินค้า', p.name], ['หมวดหมู่', p.category], ['ยี่ห้อ', p.brand || '-'], ['หน่วยนับ', p.unit], ['รายละเอียด', p.description || '-']];
-  openModal('รายละเอียดสินค้า', `${p.image ? `<div class="detail"><img src="${esc(p.image)}" alt="${esc(p.name)}"></div>` : ''}
-    <dl class="detail">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <div class="actions end"><button type="button" class="btn primary" data-action="view-history" data-id="${esc(p.id)}">ดูประวัติราคา</button></div>`);
-}
-
 async function deleteProduct(id) {
   const p = getProduct(id), n = pricesOf(id).length;
   if (!await confirmBox(`ลบสินค้า "${p.name}" พร้อมประวัติราคา ${n} รายการ? ไม่สามารถย้อนกลับได้`)) return;
-  if (await commit(d => { d.products = d.products.filter(x => x.id !== id); d.prices = d.prices.filter(r => r.productId !== id); })) { render(); toast('ลบสินค้าสำเร็จ'); }
+  if (await commit(d => { d.products = d.products.filter(x => x.id !== id); d.prices = d.prices.filter(r => r.productId !== id); })) { if (currentPage() === 'history') location.hash = 'products'; render(); toast('ลบสินค้าสำเร็จ'); }
 }
 
-/* ----- ฟอร์มราคา (ใช้ทั้งหน้าบันทึกและ Modal แก้ไข) ----- */
+/* ----- ฟอร์มราคา (ใช้ทั้ง Modal บันทึกและแก้ไข) ----- */
 function priceFields(r) {
   return `<div class="form-grid">
     <div class="full" data-field="productSearch">
@@ -465,30 +433,28 @@ function validatePrice(form) {
   return showErrors(form, errors) ? { productId: v.productId, price, date: v.date, note: v.note } : null;
 }
 
-function renderPriceForm(productId = '') {
-  $('#priceForm').innerHTML = (db.products.length ? '' : '<p class="hint">ยังไม่มีสินค้า กรุณาเพิ่มสินค้าก่อน</p>') +
-    priceFields({ formId: 'new', productId, price: '', date: today(), note: '' }) +
-    '<p class="hint" id="lastPriceHint"></p><div class="actions end"><button type="reset" class="btn">ล้างฟอร์ม</button><button class="btn primary">💾 บันทึกราคา</button></div>';
-  bindCombo($('#priceForm'), updateLastHint);
+function addPrice(productId = '') {
+  if (!db.products.length) return toast('ยังไม่มีสินค้า กรุณาเพิ่มสินค้าก่อน', true);
+  openModal('บันทึกราคา', `<form id="priceForm" novalidate>${priceFields({ formId: 'new', productId, price: '', date: today(), note: '' })}
+    <p class="hint" id="lastPriceHint"></p><div class="actions end"><button type="button" class="btn" data-action="close-modal">ยกเลิก</button><button class="btn primary">💾 บันทึกราคา</button></div></form>`);
+  const form = $('#priceForm');
+  const updateLastHint = () => {
+    const l = latestOf(form.elements.productId.value);
+    $('#lastPriceHint').textContent = l ? `ราคาล่าสุด ${baht(l.price)} เมื่อ ${thDate(l.date)}` : '';
+  };
+  bindCombo(form, updateLastHint);
   updateLastHint();
-}
-function updateLastHint() {
-  const l = latestOf($('#priceForm').elements.productId?.value);
-  $('#lastPriceHint').textContent = l ? `ราคาล่าสุด ${baht(l.price)} เมื่อ ${thDate(l.date)}` : '';
+  form.elements[productId ? 'price' : 'productSearch'].focus();
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const data = validatePrice(form);
+    if (data && await commit(d => d.prices.push({ id: newId(), createdAt: Date.now(), ...data }))) {
+      closeModal(); render(); toast('บันทึกราคาสำเร็จ');
+    }
+  });
 }
 
 const rowActions = r => `<span class="actions"><button type="button" class="btn small" data-action="edit-price" data-id="${esc(r.id)}">แก้ไข</button><button type="button" class="btn small danger" data-action="delete-price" data-id="${esc(r.id)}">ลบ</button></span>`;
-
-function renderLatestPrices() {
-  const rows = [...db.prices].sort((a, b) => b.createdAt - a.createdAt || b.date.localeCompare(a.date)).slice(0, 20);
-  $('#latestPrices').innerHTML = table([
-    ['วันที่', r => thDate(r.date), 'nowrap'],
-    ['สินค้า', r => esc(getProduct(r.productId).name)],
-    ['ราคา', r => baht(r.price), 'num'],
-    ['หมายเหตุ', r => esc(r.note || '-'), 'wrap'],
-    ['จัดการ', rowActions]
-  ], rows, 'ยังไม่มีรายการบันทึกราคา');
-}
 
 function editPrice(id) {
   const r = db.prices.find(x => x.id === id);
@@ -506,57 +472,53 @@ async function deletePrice(id) {
   if (await commit(d => { d.prices = d.prices.filter(r => r.id !== id); })) { render(); toast('ลบรายการราคาสำเร็จ'); }
 }
 
-/* ----- ประวัติราคา ----- */
-function renderHistory() {
-  fillSelect($('#historyProduct'), productOptions(), defaultProductId());
-  const rows = withChanges(pricesOf($('#historyProduct').value));
-  const last = rows.at(-1);
-  $('#historyStats').innerHTML =
-    stat('ราคาปัจจุบัน', last ? baht(last.price) : '-', last ? thDate(last.date) : '') +
-    stat('ราคาก่อนหน้า', last?.prev !== undefined ? baht(last.prev) : '-', rows.at(-2) ? thDate(rows.at(-2).date) : '') +
-    stat('ส่วนต่างราคา (บาท)', changeHtml(last?.change, 'diff')) +
-    stat('เปอร์เซ็นต์การเปลี่ยนแปลง', changeHtml(last?.change, 'pct'));
-  priceLine('historyChart', rows);
-  $('#historyTable').innerHTML = table([
-    ['วันที่', r => thDate(r.date), 'nowrap'],
-    ['ราคาก่อนหน้า', r => r.prev === undefined ? '-' : baht(r.prev), 'num'],
-    ['ราคา', r => `<strong>${baht(r.price)}</strong>`, 'num'],
-    ['ส่วนต่าง', r => changeHtml(r.change, 'diff'), 'num'],
-    ['% เปลี่ยนแปลง', r => changeHtml(r.change, 'pct'), 'num'],
-    ['หมายเหตุ', r => esc(r.note || '-'), 'wrap'],
-    ['จัดการ', rowActions]
-  ], $('#historyOrder').value === 'desc' ? [...rows].reverse() : rows, 'สินค้านี้ยังไม่มีประวัติราคา');
-}
-
-/* ----- เปรียบเทียบราคา ----- */
+/* ----- ประวัติและเปรียบเทียบราคาของสินค้า ----- */
 function rangeError(from, to) { return from && to && from > to ? 'วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด' : ''; }
 
-function renderCompare() {
-  fillSelect($('#compareProduct'), productOptions(), defaultProductId());
-  const id = $('#compareProduct').value, from = $('#compareFrom').value, to = $('#compareTo').value;
+function renderHistory() {
+  fillSelect($('#historyProduct'), productOptions(), defaultProductId());
+  const id = $('#historyProduct').value, p = getProduct(id);
+  $('#historyEmpty').hidden = !!p;
+  $('#historyContent').hidden = !p;
+  if (!p) return;
+
+  $('#productInfo').innerHTML = `${thumb(p)}
+    <div><h2>${esc(p.name)}</h2>
+      <dl>${[['รหัส', p.code], ['หมวดหมู่', p.category], ['ยี่ห้อ', p.brand || '-'], ['หน่วยนับ', p.unit]].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${p.description ? `<p class="description">${esc(p.description)}</p>` : ''}</div>
+    <div class="actions">${[['add-price', 'บันทึกราคา', 'primary'], ['edit-product', 'แก้ไขสินค้า', ''], ['delete-product', 'ลบสินค้า', 'danger']]
+      .map(([a, t, cls]) => `<button type="button" class="btn ${cls}" data-action="${a}" data-id="${esc(p.id)}">${t}</button>`).join('')}</div>`;
+
+  const all = withChanges(pricesOf(id));
+  const from = $('#historyFrom').value, to = $('#historyTo').value;
   const error = rangeError(from, to);
-  // เรียงราคาน้อย→มาก ราคาเท่ากันให้วันที่เก่าก่อน
-  const rows = error ? [] : pricesOf(id).filter(r => inRange(r.date, from, to)).sort((a, b) => a.price - b.price || byDateAsc(a, b));
-  const min = rows[0]?.price, max = rows.at(-1)?.price;
+  const rows = error ? [] : all.filter(r => inRange(r.date, from, to));
+  const byPrice = [...rows].sort((a, b) => a.price - b.price || byDateAsc(a, b));
+  const min = byPrice[0]?.price, max = byPrice.at(-1)?.price;
   const enough = rows.length > 1;
   const dates = price => {
     const found = rows.filter(r => r.price === price);
     return thDate(found.at(-1).date) + (found.length > 1 ? ` (ล่าสุด จาก ${found.length} รายการ)` : '');
   };
-  $('#compareStats').innerHTML =
+  const last = all.at(-1);
+  $('#historyStats').innerHTML =
+    stat('ราคาปัจจุบัน', last ? baht(last.price) : '-', last ? thDate(last.date) : 'ยังไม่มีราคา') +
+    stat('เปลี่ยนจากครั้งก่อน', changeHtml(last?.change, 'diff'), last?.change ? `${changeHtml(last.change, 'pct')} จาก ${baht(last.prev)}` : '') +
     stat('ราคาต่ำสุด', rows.length ? baht(min) : '-', rows.length ? dates(min) : '') +
     stat('ราคาสูงสุด', rows.length ? baht(max) : '-', rows.length ? dates(max) : '') +
-    stat('ส่วนต่างราคาสูงสุด−ต่ำสุด', enough ? baht(round2(max - min)) : '-', enough ? `สูงกว่าราคาต่ำสุด ${money((max - min) / min * 100)}%` : 'ต้องมีอย่างน้อย 2 รายการ') +
-    stat('จำนวนที่เปรียบเทียบ', rows.length, 'รายการ');
-  drawChart('compareChart', 'bar', rows.map(r => thDate(r.date)), rows.map(r => r.price), 'ราคา');
-  $('#compareTable').innerHTML = table([
-    ['อันดับ', r => rows.indexOf(r) + 1],
-    ['วันที่ของราคา', r => `${thDate(r.date)} ${enough && max !== min && r.price === min ? '<span class="badge low">ต่ำสุด</span>' : ''}${enough && max !== min && r.price === max ? '<span class="badge high">สูงสุด</span>' : ''}`],
-    ['ราคา', r => baht(r.price), 'num'],
-    ['แพงกว่าต่ำสุด (บาท)', r => money(round2(r.price - min)), 'num'],
-    ['แพงกว่าต่ำสุด (%)', r => money((r.price - min) / min * 100) + '%', 'num'],
-    ['หมายเหตุ', r => esc(r.note || '-'), 'wrap']
-  ], rows, error || 'ไม่มีข้อมูลราคาในช่วงที่เลือก');
+    stat('สูงสุดต่างจากต่ำสุด', enough ? baht(round2(max - min)) : '-', enough ? `${money((max - min) / min * 100)}%` : 'ต้องมีอย่างน้อย 2 รายการ');
+  priceLine('historyChart', rows);
+
+  const order = $('#historyOrder').value;
+  const badge = r => !enough || min === max ? '' : r.price === min ? ' <span class="badge low">ต่ำสุด</span>' : r.price === max ? ' <span class="badge high">สูงสุด</span>' : '';
+  $('#historyCount').textContent = `${rows.length} รายการ`;
+  $('#historyTable').innerHTML = table([
+    ['วันที่', r => thDate(r.date), 'nowrap'],
+    ['ราคา', r => `<strong>${baht(r.price)}</strong>${badge(r)}`, 'num'],
+    ['เปลี่ยนจากครั้งก่อน', r => changeHtml(r.change), 'num'],
+    ['หมายเหตุ', r => esc(r.note || '-'), 'wrap'],
+    ['จัดการ', rowActions]
+  ], order === 'price' ? byPrice : order === 'desc' ? [...rows].reverse() : rows, error || (all.length ? 'ไม่มีข้อมูลราคาในช่วงที่เลือก' : 'สินค้านี้ยังไม่มีประวัติราคา'));
   renderPeriods(id);
 }
 
@@ -734,12 +696,12 @@ async function restoreBackup(file) {
   // ชื่อและตำแหน่งเป็นข้อมูลของผู้ใช้แต่ละคน จึงไม่แทนที่ด้วยค่าจากไฟล์
   data.settings = { ...db.settings, systemName: data.settings.systemName };
   if (!await confirmBox(`แทนที่ข้อมูลกลางที่ทุกเครื่องใช้ร่วมกันด้วยไฟล์นี้ (สินค้า ${data.products.length}, ราคา ${data.prices.length} รายการ)?`)) return;
-  if (await commit(d => Object.assign(d, data))) { renderPriceForm(); render(); toast('กู้คืนข้อมูลสำเร็จ'); }
+  if (await commit(d => Object.assign(d, data))) { render(); toast('กู้คืนข้อมูลสำเร็จ'); }
 }
 
 /* ---------- 7) Routing และ Events ---------- */
-const pages = { dashboard: renderDashboard, products: renderProducts, record: renderLatestPrices, history: renderHistory, compare: renderCompare, reports: renderReports, settings: renderSettings };
-const currentPage = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+const pages = { products: renderProducts, history: renderHistory, reports: renderReports, settings: renderSettings };
+const currentPage = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'products';
 
 function render() {
   const page = currentPage();
@@ -749,33 +711,20 @@ function render() {
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  if (page === 'record') syncPriceForm();
   pages[page]();
-}
-
-/* ตรวจว่าสินค้าที่เลือกไว้ยังอยู่ โดยไม่ล้างสิ่งที่พิมพ์ค้างไว้ */
-function syncPriceForm() {
-  const f = $('#priceForm').elements;
-  if (!f.productId) return renderPriceForm();
-  if (f.productId.value) {
-    f.productSearch.value = productLabel(f.productId.value);
-    if (!getProduct(f.productId.value)) f.productId.value = '';
-  }
-  updateLastHint();
 }
 
 const actions = {
   'add-product': () => productForm(),
   'edit-product': productForm,
-  'view-product': viewProduct,
   'delete-product': deleteProduct,
-  'add-price': id => { renderPriceForm(id); location.hash = 'record'; },
+  'add-price': addPrice,
   'edit-price': editPrice,
   'delete-price': deletePrice,
   'view-history': id => {
-    if ($('#modal').open) closeModal();
     fillSelect($('#historyProduct'), productOptions());
-    $('#historyProduct').value = id; 
+    $('#historyProduct').value = id;
+    $('#historyFrom').value = $('#historyTo').value = '';
     if (location.hash === '#history') render(); else location.hash = 'history';
   },
   'close-modal': closeModal,
@@ -802,11 +751,10 @@ function bindEvents() {
   $('#confirmYes').addEventListener('click', () => $('#confirmDialog').close('yes'));
   $('#confirmNo').addEventListener('click', () => $('#confirmDialog').close('no'));
 
-  $('#dashProduct').addEventListener('change', e => priceLine('dashChart', pricesOf(e.target.value)));
   $('#productSearch').addEventListener('input', renderProducts);
-  $('#productCategory').addEventListener('change', renderProducts);
-  ['historyProduct', 'historyOrder'].forEach(id => $('#' + id).addEventListener('change', renderHistory));
-  ['compareProduct', 'compareFrom', 'compareTo', 'aFrom', 'aTo', 'bFrom', 'bTo'].forEach(id => $('#' + id).addEventListener('change', renderCompare));
+  ['productCategory', 'productSort'].forEach(id => $('#' + id).addEventListener('change', renderProducts));
+  ['historyProduct', 'historyFrom', 'historyTo', 'historyOrder', 'aFrom', 'aTo', 'bFrom', 'bTo'].forEach(id => $('#' + id).addEventListener('change', renderHistory));
+  $('#historyReset').addEventListener('click', () => { $('#historyFrom').value = $('#historyTo').value = ''; renderHistory(); });
   ['reportType', 'reportCategory', 'reportFrom', 'reportTo'].forEach(id => $('#' + id).addEventListener('change', renderReports));
   $('#reportReset').addEventListener('click', () => { ['reportCategory', 'reportFrom', 'reportTo'].forEach(id => { $('#' + id).value = ''; }); renderReports(); });
   $('#exportCsv').addEventListener('click', exportCsv);
@@ -814,16 +762,6 @@ function bindEvents() {
     renderReports();
     if (report.error) return toast(report.error, true);
     window.print();
-  });
-
-  const priceForm = $('#priceForm');
-  priceForm.addEventListener('reset', e => { e.preventDefault(); renderPriceForm(); });
-  priceForm.addEventListener('submit', async e => {
-    e.preventDefault();
-    const data = validatePrice(priceForm);
-    if (data && await commit(d => d.prices.push({ id: newId(), createdAt: Date.now(), ...data }))) {
-      renderPriceForm(data.productId); render(); toast('บันทึกราคาสำเร็จ');
-    }
   });
 
   $('#settingsForm').addEventListener('input', e => { e.currentTarget.dataset.dirty = '1'; });
@@ -850,7 +788,7 @@ function bindEvents() {
   });
   const replaceData = async (question, build, done) => {
     if (!await confirmBox(question)) return;
-    if (await commit(d => Object.assign(d, build()))) { renderPriceForm(); render(); toast(done); }
+    if (await commit(d => Object.assign(d, build()))) { render(); toast(done); }
   };
   $('#sampleBtn').addEventListener('click', () => replaceData('แทนที่ข้อมูลของทุกเครื่องด้วยข้อมูลตัวอย่าง? ควรสำรองข้อมูลก่อน', () => { const { settings, ...data } = sampleData(); return data; }, 'โหลดข้อมูลตัวอย่างสำเร็จ'));
   $('#clearBtn').addEventListener('click', () => replaceData('ลบสินค้าและราคาทั้งหมดของทุกเครื่อง? (หมวดหมู่ หน่วยนับ และการตั้งค่ายังอยู่) ควรสำรองข้อมูลก่อน', () => ({ products: [], prices: [] }), 'ลบข้อมูลสำเร็จ'));
@@ -875,7 +813,6 @@ function onData(data) {
   renderHeader();
   if (!ready) {
     ready = true;
-    renderPriceForm();
     document.body.classList.remove('locked');
   }
   render();
@@ -919,6 +856,7 @@ function bindAuthEvents() {
   const signOutAndReload = async () => {
     if (saving) return toast('กำลังบันทึกข้อมูล กรุณารอสักครู่', true);
     await cloud.logout();
+    history.replaceState(null, '', location.pathname);
     location.reload(); // ล้างข้อมูลที่ค้างบนหน้าจอและในหน่วยความจำ
   };
   $$('.logout-btn').forEach(b => b.addEventListener('click', signOutAndReload));
