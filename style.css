@@ -113,7 +113,7 @@ tbody tr:hover { background: var(--blue-soft); }
 .nowrap { white-space: nowrap; }
 .wrap { min-width: 160px; white-space: pre-line; overflow-wrap: anywhere; }
 td small { display: block; color: var(--muted); }
-.thumb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #f1f5f9; flex: none; font-size: 1.3rem; }
+.thumb { display: grid; place-items: center; width: 99px; height: 99px; border-radius: 8px; object-fit: cover; background: #f1f5f9; flex: none; font-size: 1.3rem; }
 .badge { display: inline-block; padding: 1px 10px; border-radius: 99px; background: var(--blue-soft); color: var(--blue-dark); font-size: .83rem; }
 .badge.low { background: #dcfce7; color: var(--green); }
 .badge.high { background: #fee2e2; color: #b91c1c; }
