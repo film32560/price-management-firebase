@@ -27,32 +27,6 @@ const DEFAULT_UNITS = ['ชิ้น', 'ขวด', 'กล่อง', 'แพ�
 const emptyData = () => ({ version: 1, categories: [], units: [], products: [], prices: [], settings: { systemName: 'ระบบจัดการราคาสินค้า', userName: '', userRole: '' } });
 let db = emptyData();
 
-function sampleData() {
-  const categories = ['เครื่องดื่ม', 'อาหารแห้ง', 'ของใช้ในบ้าน', 'เครื่องใช้ไฟฟ้า', 'เครื่องเขียน'];
-  const items = [
-    ['P001', 'น้ำดื่ม 1.5 ลิตร แพ็ค 6', 'เครื่องดื่ม', 'ตัวอย่าง A', 'แพ็ค', 55],
-    ['P002', 'ข้าวหอมมะลิ 5 กก.', 'อาหารแห้ง', 'ตัวอย่าง B', 'ถุง', 210],
-    ['P003', 'น้ำมันพืช 1 ลิตร', 'อาหารแห้ง', 'ตัวอย่าง C', 'ขวด', 52],
-    ['P004', 'ผงซักฟอก 2.7 กก.', 'ของใช้ในบ้าน', 'ตัวอย่าง D', 'ถุง', 165],
-    ['P005', 'พัดลมตั้งพื้น 16 นิ้ว', 'เครื่องใช้ไฟฟ้า', 'ตัวอย่าง E', 'ชิ้น', 890],
-    ['P006', 'สมุดปกอ่อน แพ็ค 12', 'เครื่องเขียน', 'ตัวอย่าง F', 'แพ็ค', 95]
-  ];
-  const trend = [0.95, 0.97, 1, 0.99, 1.03, 1.06];
-  const products = [], prices = [];
-  const now = Date.now();
-  items.forEach(([code, name, category, brand, unit, base], i) => {
-    const id = 'sample-' + code;
-    products.push({ id, code, name, category, brand, unit, description: 'ข้อมูลตัวอย่างสำหรับทดสอบระบบ ราคาไม่ใช่ราคาตลาดจริง', image: '', createdAt: now - (items.length - i) * 60000 });
-    trend.forEach((t, k) => {
-      const d = new Date(); d.setDate(d.getDate() - (trend.length - 1 - k) * 30 - i);
-      const wave = i % 2 ? 2 - t : t; // บางสินค้าราคาขึ้น บางสินค้าราคาลง
-      prices.push({ id: `sample-${code}-${k}`, productId: id, price: round2(Math.round(base * wave * 4) / 4), date: isoDate(d), note: '', createdAt: now - (trend.length - k) * 1000 });
-    });
-  });
-  const units = [...DEFAULT_UNITS];
-  return { version: 1, categories, units, products, prices, settings: { systemName: 'ระบบจัดการราคาสินค้า', userName: 'ผู้ดูแลระบบ', userRole: 'Administrator' } };
-}
-
 /* ตรวจและคัดเฉพาะฟิลด์ที่รู้จัก ใช้ตอนกู้คืนจากไฟล์สำรอง */
 function cleanData(raw) {
   const fail = msg => { throw new Error(msg); };
